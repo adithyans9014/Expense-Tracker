@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description"
+        content="Expense Tracker Pro — Your personal finance dashboard with analytics, budgeting, and smart tracking." />
+    <title>Expense Tracker Pro — Dashboard</title>
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap"
+        rel="stylesheet" />
+
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+    <!-- Styles -->
+    <link rel="stylesheet" href="styles/variables.css" />
+    <link rel="stylesheet" href="styles/base.css" />
+    <link rel="stylesheet" href="styles/components.css" />
+    <link rel="stylesheet" href="styles/dashboard.css" />
+    <link rel="stylesheet" href="styles/charts.css" />
+    <link rel="stylesheet" href="styles/responsive.css" />
+
+    <!-- Favicon -->
+    <link rel="icon"
+        href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💰</text></svg>" />
+</head>
+
+<body>
+    <!-- Loading Overlay -->
+    <div class="loading-overlay" id="loadingOverlay">
+        <div class="loading-spinner"></div>
+    </div>
+
+    <!-- Toast Container -->
+    <div class="toast-container" id="toastContainer"></div>
+
+    <!-- App Layout -->
+    <div class="app-layout">
+
+        <!-- ============ SIDEBAR ============ -->
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <div class="sidebar-logo-icon"><i class="fas fa-wallet"></i></div>
+                <span class="sidebar-logo-text">ExpenseTracker</span>
+            </div>
+
+            <nav class="sidebar-nav">
+                <span class="nav-section-label">Main</span>
+                <div class="nav-item active" data-section="dashboard">
+                    <i class="fas fa-gauge"></i> Dashboard
+                </div>
+                <div class="nav-item" data-section="addTransaction">
+                    <i class="fas fa-plus-circle"></i> Add Transaction
+                </div>
+                <div class="nav-item" data-section="transactions">
+                    <i class="fas fa-list"></i> Transactions
+                </div>
+                <div class="nav-item" data-section="analytics">
+                    <i class="fas fa-chart-pie"></i> Analytics
+                </div>
+
+                <span class="nav-section-label">Finance</span>
+                <div class="nav-item" data-section="budget">
+                    <i class="fas fa-bullseye"></i> Budget Planner
+                </div>
+                <div class="nav-item" data-section="savings">
+                    <i class="fas fa-piggy-bank"></i> Savings Goal
+                </div>
+                <div class="nav-item" data-section="recurring">
+                    <i class="fas fa-rotate"></i> Recurring
+                </div>
+
+                <span class="nav-section-label">General</span>
+                <div class="nav-item" data-section="settings">
+                    <i class="fas fa-gear"></i> Settings
+                </div>
+            </nav>
+
+            <!-- Sidebar Footer: User -->
+            <div class="sidebar-footer">
+                <div class="sidebar-user" id="sidebarUser">
+                    <div class="sidebar-user-avatar" id="sidebarAvatar">AJ</div>
+                    <div class="sidebar-user-info">
+                        <div class="sidebar-user-name" id="sidebarUserName">User</div>
+                        <div class="sidebar-user-email" id="sidebarUserEmail">email@example.com</div>
+                    </div>
+                    <button class="btn btn-icon btn-ghost" id="logoutBtn" title="Logout">
+                        <i class="fas fa-right-from-bracket"></i>
+                    </button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Mobile Sidebar Overlay -->
+        <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+        <!-- ============ MAIN CONTENT ============ -->
+        <main class="main-content">
+
+            <!-- Top Header -->
+            <header class="top-header">
+                <div class="header-left">
+                    <button class="hamburger-btn" id="hamburgerBtn"><i class="fas fa-bars"></i></button>
+                    <h1 class="header-title" id="headerTitle">Dashboard</h1>
+                </div>
+                <div class="header-right">
+                    <button class="theme-toggle" id="themeToggle" title="Toggle theme">
+                        <i class="fas fa-moon"></i>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Page Content -->
+            <div class="page-content">
+
+                <!-- ═══════════ DASHBOARD ═══════════ -->
+                <section class="section active" id="dashboard">
+                    <!-- Stats Cards -->
+                    <div class="stats-grid">
+                        <div class="stat-card balance slide-up">
+                            <div class="stat-icon"><i class="fas fa-wallet"></i></div>
+                            <div class="stat-label">Total Balance</div>
+                            <div class="stat-value" id="statBalance">$0.00</div>
+                        </div>
+                        <div class="stat-card income slide-up" style="animation-delay:0.05s">
+                            <div class="stat-icon"><i class="fas fa-arrow-trend-up"></i></div>
+                            <div class="stat-label">Total Income</div>
+                            <div class="stat-value" id="statIncome">$0.00</div>
+                        </div>
+                        <div class="stat-card expense slide-up" style="animation-delay:0.1s">
+                            <div class="stat-icon"><i class="fas fa-arrow-trend-down"></i></div>
+                            <div class="stat-label">Total Expenses</div>
+                            <div class="stat-value" id="statExpense">$0.00</div>
+                        </div>
+                        <div class="stat-card savings slide-up" style="animation-delay:0.15s">
+                            <div class="stat-icon"><i class="fas fa-piggy-bank"></i></div>
+                            <div class="stat-label">Savings</div>
+                            <div class="stat-value" id="statSavings">$0.00</div>
+                        </div>
+                    </div>
+
+                    <!-- Dashboard Grid -->
+                    <div class="dashboard-grid">
+                        <!-- Monthly Overview -->
+                        <div class="overview-card slide-up" style="animation-delay:0.2s">
+                            <div class="overview-card-header">
+                                <h3><i class="fas fa-calendar-days"
+                                        style="margin-right:8px;color:var(--primary-500)"></i>Monthly Overview</h3>
+                            </div>
+                            <div class="overview-card-body">
+                                <div style="display:flex;flex-direction:column;gap:var(--space-4)">
+                                    <div
+                                        style="display:flex;justify-content:space-between;align-items:center;padding:var(--space-2) 0;">
+                                        <span style="color:var(--text-secondary);font-size:var(--fs-sm)"><i
+                                                class="fas fa-arrow-up"
+                                                style="color:var(--success-500);margin-right:6px"></i>Income</span>
+                                        <span style="font-weight:var(--fw-semibold);color:var(--success-500)"
+                                            id="monthlyIncome">$0.00</span>
+                                    </div>
+                                    <div
+                                        style="display:flex;justify-content:space-between;align-items:center;padding:var(--space-2) 0;">
+                                        <span style="color:var(--text-secondary);font-size:var(--fs-sm)"><i
+                                                class="fas fa-arrow-down"
+                                                style="color:var(--danger-500);margin-right:6px"></i>Expenses</span>
+                                        <span style="font-weight:var(--fw-semibold);color:var(--danger-500)"
+                                            id="monthlyExpense">$0.00</span>
+                                    </div>
+                                    <div
+                                        style="border-top:1px solid var(--border-primary);padding-top:var(--space-3);display:flex;justify-content:space-between;align-items:center;">
+                                        <span
+                                            style="color:var(--text-secondary);font-size:var(--fs-sm);font-weight:var(--fw-medium)">Net
+                                            Balance</span>
+                                        <span style="font-weight:var(--fw-bold);font-size:var(--fs-lg)"
+                                            id="monthlyBalance">$0.00</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Recent Transactions -->
+                        <div class="overview-card slide-up" style="animation-delay:0.25s">
+                            <div class="overview-card-header">
+                                <h3><i class="fas fa-clock-rotate-left"
+                                        style="margin-right:8px;color:var(--primary-500)"></i>Recent Transactions</h3>
+                                <button class="btn btn-sm btn-ghost"
+                                    onclick="UIModule.switchSection('transactions')">View All</button>
+                            </div>
+                            <div class="overview-card-body" id="recentTransactions">
+                                <div class="empty-state">
+                                    <div class="empty-state-icon"><i class="fas fa-receipt"></i></div>
+                                    <div class="empty-state-title">No transactions yet</div>
+                                    <div class="empty-state-text">Add your first transaction to get started</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ═══════════ ADD TRANSACTION ═══════════ -->
+                <section class="section" id="addTransaction">
+                    <div class="section-header">
+                        <div>
+                            <h2 class="section-title" id="formTitle">Add Transaction</h2>
+                            <p class="section-subtitle">Record a new income or expense</p>
+                        </div>
+                    </div>
+
+                    <div class="card" style="max-width:700px">
+                        <form id="transactionForm">
+                            <!-- Income/Expense Toggle -->
+                            <div class="form-group">
+                                <label class="form-label">Transaction Type</label>
+                                <div class="toggle-group">
+                                    <div class="toggle-option income" data-type="income"><i class="fas fa-arrow-up"
+                                            style="margin-right:4px"></i> Income</div>
+                                    <div class="toggle-option expense active" data-type="expense"><i
+                                            class="fas fa-arrow-down" style="margin-right:4px"></i> Expense</div>
+                                </div>
+                            </div>
+
+                            <div class="form-grid">
+                                <div class="form-group">
+                                    <label class="form-label" for="txName">Transaction Name *</label>
+                                    <input type="text" class="form-input" id="txName"
+                                        placeholder="e.g. Grocery shopping" required />
+                                </div>
+
+                                <div class="form-group">
+                                    <label class="form-label" for="txAmount">Amount *</label>
+                                    <input type="number" class="form-input" id="txAmount" placeholder="0.00" step="0.01"
+                                        min="0.01" required />
+                                </div>
+
+                                <div class="form-group">
+                                    <label class="form-label" for="txCategory">Category *</label>
+                                    <select class="form-select" id="txCategory" required>
+                                        <option value="">Select category</option>
+                                    </select>
+                                </div>
+
+                                <div class="form-group">
+                                    <label class="form-label" for="txDate">Date *</label>
+                                    <input type="date" class="form-input" id="txDate" required />
+                                </div>
+
+                                <div class="form-group">
+                                    <label class="form-label" for="txPayment">Payment Method</label>
+                                    <select class="form-select" id="txPayment">
+                                        <option value="">Select method</option>
+                                    </select>
+                                </div>
+
+                                <div class="form-group form-grid-full">
+                                    <label class="form-label" for="txNotes">Notes (Optional)</label>
+                                    <textarea class="form-textarea" id="txNotes"
+                                        placeholder="Add any notes..."></textarea>
+                                </div>
+                            </div>
+
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-primary btn-lg" id="submitBtn">
+                                    <i class="fas fa-plus"></i> Add Transaction
+                                </button>
+                                <button type="button" class="btn btn-secondary btn-lg" id="clearFormBtn">
+                                    <i class="fas fa-eraser"></i> Clear Form
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </section>
+
+                <!-- ═══════════ TRANSACTIONS ═══════════ -->
+                <section class="section" id="transactions">
+                    <div class="section-header">
+                        <div>
+                            <h2 class="section-title">Transaction History</h2>
+                            <p class="section-subtitle" id="transactionCount">0 transactions</p>
+                        </div>
+                    </div>
+
+                    <!-- Filters -->
+                    <div class="filters-bar">
+                        <div class="search-wrapper">
+                            <i class="fas fa-magnifying-glass"></i>
+                            <input type="text" class="form-input" id="searchTransactions"
+                                placeholder="Search transactions..." />
+                        </div>
+
+                        <div class="filter-tabs">
+                            <div class="filter-tab active" data-filter="all">All</div>
+                            <div class="filter-tab" data-filter="income">Income</div>
+                            <div class="filter-tab" data-filter="expense">Expense</div>
+                        </div>
+
+                        <select class="form-select" id="filterCategory" style="width:auto;min-width:140px;">
+                            <option value="all">All Categories</option>
+                        </select>
+
+                        <select class="form-select" id="sortSelect" style="width:auto;min-width:150px;">
+                            <option value="newest">Newest First</option>
+                            <option value="oldest">Oldest First</option>
+                            <option value="highest">Highest Amount</option>
+                            <option value="lowest">Lowest Amount</option>
+                        </select>
+                    </div>
+
+                    <!-- Transaction List -->
+                    <div class="transaction-list" id="transactionListFull">
+                        <div class="empty-state">
+                            <div class="empty-state-icon"><i class="fas fa-receipt"></i></div>
+                            <div class="empty-state-title">No transactions yet</div>
+                            <div class="empty-state-text">Add your first transaction to get started</div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ═══════════ ANALYTICS ═══════════ -->
+                <section class="section" id="analytics">
+                    <div class="section-header">
+                        <div>
+                            <h2 class="section-title">Analytics</h2>
+                            <p class="section-subtitle">Visualize your financial data</p>
+                        </div>
+                    </div>
+
+                    <!-- Analytics Summary -->
+                    <div class="analytics-summary">
+                        <div class="analytics-summary-item slide-up">
+                            <div class="analytics-summary-value" style="color:var(--success-500)"
+                                id="analyticsTotalIncome">$0.00</div>
+                            <div class="analytics-summary-label">Monthly Income</div>
+                        </div>
+                        <div class="analytics-summary-item slide-up" style="animation-delay:0.05s">
+                            <div class="analytics-summary-value" style="color:var(--danger-500)"
+                                id="analyticsTotalExpense">$0.00</div>
+                            <div class="analytics-summary-label">Monthly Expenses</div>
+                        </div>
+                        <div class="analytics-summary-item slide-up" style="animation-delay:0.1s">
+                            <div class="analytics-summary-value" style="color:var(--primary-500)"
+                                id="analyticsNetSavings">$0.00</div>
+                            <div class="analytics-summary-label">Net Savings</div>
+                        </div>
+                    </div>
+
+                    <!-- Charts Grid -->
+                    <div class="analytics-grid">
+                        <!-- Pie Chart: Category Spending -->
+                        <div class="chart-card slide-up" style="animation-delay:0.15s">
+                            <div class="chart-card-header">
+                                <h3><i class="fas fa-chart-pie"
+                                        style="margin-right:8px;color:var(--primary-500)"></i>Category Spending</h3>
+                            </div>
+                            <div class="chart-card-body">
+                                <div class="chart-container">
+                                    <canvas id="pieChart"></canvas>
+                                </div>
+                            </div>
+                            <div class="chart-legend" id="pieChartLegend"></div>
+                        </div>
+
+                        <!-- Bar Chart: Monthly Income vs Expense -->
+                        <div class="chart-card slide-up" style="animation-delay:0.2s">
+                            <div class="chart-card-header">
+                                <h3><i class="fas fa-chart-bar"
+                                        style="margin-right:8px;color:var(--success-500)"></i>Income vs Expense</h3>
+                            </div>
+                            <div class="chart-card-body">
+                                <div class="chart-container">
+                                    <canvas id="barChart"></canvas>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Line Chart: Weekly Spending -->
+                        <div class="chart-card chart-card-full slide-up" style="animation-delay:0.25s">
+                            <div class="chart-card-header">
+                                <h3><i class="fas fa-chart-line"
+                                        style="margin-right:8px;color:var(--info-500)"></i>Weekly Spending Trend</h3>
+                            </div>
+                            <div class="chart-card-body">
+                                <div class="chart-container">
+                                    <canvas id="lineChart"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ═══════════ BUDGET PLANNER ═══════════ -->
+                <section class="section" id="budget">
+                    <div class="section-header">
+                        <div>
+                            <h2 class="section-title">Budget Planner</h2>
+                            <p class="section-subtitle">Set and track your monthly budget</p>
+                        </div>
+                    </div>
+
+                    <div class="dashboard-grid">
+                        <!-- Budget Form & Progress -->
+                        <div class="card">
+                            <h3
+                                style="font-size:var(--fs-md);font-weight:var(--fw-semibold);margin-bottom:var(--space-5)">
+                                <i class="fas fa-bullseye" style="margin-right:8px;color:var(--primary-500)"></i>Monthly
+                                Budget
+                            </h3>
+
+                            <form id="budgetForm" style="margin-bottom:var(--space-5)">
+                                <div class="form-group">
+                                    <label class="form-label" for="budgetAmount">Budget Amount</label>
+                                    <div style="display:flex;gap:var(--space-2)">
+                                        <input type="number" class="form-input" id="budgetAmount"
+                                            placeholder="Enter monthly budget" min="1" step="0.01" required />
+                                        <button type="submit" class="btn btn-primary">Set</button>
+                                    </div>
+                                </div>
+                            </form>
+
+                            <div class="budget-visual">
+                                <div class="budget-amount-display">
+                                    <span class="budget-spent" id="budgetSpent">$0.00</span>
+                                    <span class="budget-total" id="budgetTotal">/ $0.00</span>
+                                </div>
+
+                                <div class="progress-bar-container">
+                                    <div class="progress-bar-fill" id="budgetFill" style="width:0%"></div>
+                                </div>
+
+                                <div style="display:flex;justify-content:space-between;align-items:center">
+                                    <span style="font-size:var(--fs-sm);color:var(--text-tertiary)"
+                                        id="budgetRemaining">$0.00 remaining</span>
+                                    <span
+                                        style="font-size:var(--fs-sm);font-weight:var(--fw-semibold);color:var(--primary-500)"
+                                        id="budgetPercent">0%</span>
+                                </div>
+
+                                <!-- Budget Warning -->
+                                <div id="budgetWarning"
+                                    style="display:none;align-items:center;gap:var(--space-2);padding:var(--space-3);background:var(--danger-50);border-radius:var(--radius-lg);margin-top:var(--space-2)">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Category Breakdown -->
+                        <div class="card">
+                            <h3
+                                style="font-size:var(--fs-md);font-weight:var(--fw-semibold);margin-bottom:var(--space-5)">
+                                <i class="fas fa-layer-group"
+                                    style="margin-right:8px;color:var(--primary-500)"></i>Category Breakdown
+                            </h3>
+                            <div class="budget-categories" id="budgetCategories">
+                                <p
+                                    style="color:var(--text-tertiary);font-size:var(--fs-sm);text-align:center;padding:var(--space-4)">
+                                    No expenses this month</p>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ═══════════ SAVINGS GOAL ═══════════ -->
+                <section class="section" id="savings">
+                    <div class="section-header">
+                        <div>
+                            <h2 class="section-title">Savings Goal</h2>
+                            <p class="section-subtitle">Track your progress towards your savings target</p>
+                        </div>
+                    </div>
+
+                    <div class="dashboard-grid">
+                        <!-- Savings Visual -->
+                        <div class="card savings-goal-card">
+                            <h3 style="font-size:var(--fs-lg);font-weight:var(--fw-semibold);margin-bottom:var(--space-2)"
+                                id="savingsGoalName">Set a Goal</h3>
+
+                            <div class="savings-progress-circle">
+                                <svg viewBox="0 0 160 160">
+                                    <defs>
+                                        <linearGradient id="progressGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                                            <stop offset="0%" style="stop-color:#6366f1" />
+                                            <stop offset="100%" style="stop-color:#8b5cf6" />
+                                        </linearGradient>
+                                    </defs>
+                                    <circle class="progress-ring-bg" cx="80" cy="80" r="70" />
+                                    <circle class="progress-ring-fill" id="savingsRing" cx="80" cy="80" r="70"
+                                        stroke-dasharray="439.82" stroke-dashoffset="439.82" />
+                                </svg>
+                                <div class="savings-center-text">
+                                    <span class="savings-percentage" id="savingsPercent">0%</span>
+                                    <span class="savings-label">achieved</span>
+                                </div>
+                            </div>
+
+                            <div style="font-size:var(--fs-2xl);font-weight:var(--fw-bold);margin-bottom:var(--space-1)"
+                                id="savingsSaved">$0.00</div>
+                            <div style="font-size:var(--fs-sm);color:var(--text-tertiary);margin-bottom:var(--space-1)"
+                                id="savingsTargetDisplay">of $0.00</div>
+                            <div style="font-size:var(--fs-sm);color:var(--primary-500);font-weight:var(--fw-medium)"
+                                id="savingsRemaining">$0.00 remaining</div>
+                        </div>
+
+                        <!-- Savings Form -->
+                        <div class="card">
+                            <h3
+                                style="font-size:var(--fs-md);font-weight:var(--fw-semibold);margin-bottom:var(--space-5)">
+                                <i class="fas fa-piggy-bank"
+                                    style="margin-right:8px;color:var(--primary-500)"></i>Configure Goal
+                            </h3>
+
+                            <form id="savingsForm">
+                                <div class="form-group">
+                                    <label class="form-label" for="savingsName">Goal Name</label>
+                                    <input type="text" class="form-input" id="savingsName"
+                                        placeholder="e.g. Emergency Fund, Vacation" required />
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label" for="savingsTarget">Target Amount</label>
+                                    <input type="number" class="form-input" id="savingsTarget" placeholder="10000"
+                                        min="1" step="0.01" required />
+                                </div>
+                                <button type="submit" class="btn btn-primary btn-lg" style="width:100%">
+                                    <i class="fas fa-flag-checkered"></i> Set Goal
+                                </button>
+                            </form>
+
+                            <div
+                                style="margin-top:var(--space-6);padding-top:var(--space-4);border-top:1px solid var(--border-primary)">
+                                <p style="font-size:var(--fs-xs);color:var(--text-tertiary)">
+                                    <i class="fas fa-circle-info" style="margin-right:4px"></i>
+                                    Your savings are calculated as total income minus total expenses. Keep adding income
+                                    transactions to grow your savings!
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ═══════════ RECURRING ═══════════ -->
+                <section class="section" id="recurring">
+                    <div class="section-header">
+                        <div>
+                            <h2 class="section-title">Recurring Transactions</h2>
+                            <p class="section-subtitle">Manage your recurring income and expenses</p>
+                        </div>
+                    </div>
+
+                    <div class="dashboard-grid">
+                        <!-- Recurring List -->
+                        <div class="card">
+                            <h3
+                                style="font-size:var(--fs-md);font-weight:var(--fw-semibold);margin-bottom:var(--space-4)">
+                                <i class="fas fa-rotate" style="margin-right:8px;color:var(--primary-500)"></i>Active
+                                Recurring
+                            </h3>
+                            <div class="recurring-list" id="recurringList">
+                                <div class="empty-state">
+                                    <div class="empty-state-icon"><i class="fas fa-rotate"></i></div>
+                                    <div class="empty-state-title">No recurring transactions</div>
+                                    <div class="empty-state-text">Set up recurring transactions</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Add Recurring Form -->
+                        <div class="card">
+                            <h3
+                                style="font-size:var(--fs-md);font-weight:var(--fw-semibold);margin-bottom:var(--space-5)">
+                                <i class="fas fa-plus-circle" style="margin-right:8px;color:var(--primary-500)"></i>Add
+                                Recurring
+                            </h3>
+
+                            <form id="recurringForm">
+                                <div class="form-group">
+                                    <label class="form-label" for="recName">Name</label>
+                                    <input type="text" class="form-input" id="recName" placeholder="e.g. Netflix, Rent"
+                                        required />
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label" for="recAmount">Amount</label>
+                                    <input type="number" class="form-input" id="recAmount" placeholder="0.00" min="0.01"
+                                        step="0.01" required />
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label" for="recCategory">Category</label>
+                                    <select class="form-select" id="recCategory" required>
+                                        <option value="">Select category</option>
+                                        <option value="Food">Food</option>
+                                        <option value="Transport">Transport</option>
+                                        <option value="Shopping">Shopping</option>
+                                        <option value="Entertainment">Entertainment</option>
+                                        <option value="Bills">Bills</option>
+                                        <option value="Education">Education</option>
+                                        <option value="Health">Health</option>
+                                        <option value="Salary">Salary</option>
+                                        <option value="Freelancing">Freelancing</option>
+                                        <option value="Investments">Investments</option>
+                                        <option value="Other">Other</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label" for="recFrequency">Frequency</label>
+                                    <select class="form-select" id="recFrequency" required>
+                                        <option value="">Select frequency</option>
+                                        <option value="Monthly">Monthly</option>
+                                        <option value="Weekly">Weekly</option>
+                                        <option value="Bi-Weekly">Bi-Weekly</option>
+                                        <option value="Yearly">Yearly</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label" for="recType">Type</label>
+                                    <select class="form-select" id="recType" required>
+                                        <option value="expense">Expense</option>
+                                        <option value="income">Income</option>
+                                    </select>
+                                </div>
+                                <button type="submit" class="btn btn-primary btn-lg" style="width:100%">
+                                    <i class="fas fa-plus"></i> Add Recurring
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ═══════════ SETTINGS ═══════════ -->
+                <section class="section" id="settings">
+                    <div class="section-header">
+                        <div>
+                            <h2 class="section-title">Settings</h2>
+                            <p class="section-subtitle">Customize your experience</p>
+                        </div>
+                    </div>
+
+                    <div class="card" style="max-width:700px">
+                        <!-- Appearance -->
+                        <div class="settings-group">
+                            <h3 class="settings-group-title"><i class="fas fa-palette"
+                                    style="margin-right:8px"></i>Appearance</h3>
+                            <div class="settings-item">
+                                <div class="settings-item-info">
+                                    <div class="settings-item-label">Theme</div>
+                                    <div class="settings-item-desc">Switch between light and dark mode</div>
+                                </div>
+                                <button class="btn btn-secondary" id="settingsThemeBtn">
+                                    <i class="fas fa-moon"></i> Dark Mode
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Currency -->
+                        <div class="settings-group">
+                            <h3 class="settings-group-title"><i class="fas fa-coins"
+                                    style="margin-right:8px"></i>Currency</h3>
+                            <div class="settings-item">
+                                <div class="settings-item-info">
+                                    <div class="settings-item-label">Display Currency</div>
+                                    <div class="settings-item-desc">Choose your preferred currency</div>
+                                </div>
+                                <select class="form-select" id="currencySelect"
+                                    style="width:auto;min-width:200px"></select>
+                            </div>
+                        </div>
+
+                        <!-- Data Management -->
+                        <div class="settings-group">
+                            <h3 class="settings-group-title"><i class="fas fa-database"
+                                    style="margin-right:8px"></i>Data Management</h3>
+
+                            <div class="settings-item">
+                                <div class="settings-item-info">
+                                    <div class="settings-item-label">Export Data</div>
+                                    <div class="settings-item-desc">Download all transactions as a CSV file</div>
+                                </div>
+                                <button class="btn btn-secondary" id="exportCSVBtn">
+                                    <i class="fas fa-download"></i> Export CSV
+                                </button>
+                            </div>
+
+                            <div class="settings-item">
+                                <div class="settings-item-info">
+                                    <div class="settings-item-label">Import Data</div>
+                                    <div class="settings-item-desc">Import transactions from a CSV file</div>
+                                </div>
+                                <button class="btn btn-secondary" id="importCSVBtn">
+                                    <i class="fas fa-upload"></i> Import CSV
+                                </button>
+                            </div>
+
+                            <div class="settings-item">
+                                <div class="settings-item-info">
+                                    <div class="settings-item-label">Reset All Data</div>
+                                    <div class="settings-item-desc">Permanently delete all your data. This cannot be
+                                        undone.</div>
+                                </div>
+                                <button class="btn btn-danger" id="resetDataBtn">
+                                    <i class="fas fa-trash"></i> Reset
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- About -->
+                        <div class="settings-group" style="border:none">
+                            <h3 class="settings-group-title"><i class="fas fa-circle-info"
+                                    style="margin-right:8px"></i>About</h3>
+                            <div style="font-size:var(--fs-sm);color:var(--text-tertiary);line-height:1.8">
+                                <p><strong style="color:var(--text-primary)">Expense Tracker Pro</strong> v1.0.0</p>
+                                <p>A premium personal finance tracker built with HTML5, CSS3 &amp; Vanilla JavaScript.
+                                </p>
+                                <p>Data is stored locally in your browser. No data is sent to any server.</p>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+            </div><!-- /page-content -->
+        </main><!-- /main-content -->
+    </div><!-- /app-layout -->
+
+    <!-- ============ SCRIPTS ============ -->
+    <script src="js/storage.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/app.js"></script>
+    <script src="js/charts.js"></script>
+    <script src="js/budget.js"></script>
+    <script src="js/recurring.js"></script>
+    <script src="js/csv.js"></script>
+    <script src="js/settings.js"></script>
+
+    <script>
+        // ── Dashboard Initialization ──
+        document.addEventListener('DOMContentLoaded', () => {
+            // Auth guard
+            const user = AuthModule.checkAuth();
+            if (!user) return;
+
+            // Initialize theme
+            UIModule.initTheme();
+
+            // Display user info
+            UIModule.displayUser(user);
+
+            // Initialize sidebar navigation
+            UIModule.initSidebar();
+
+            // Initialize core modules
+            AppModule.init();
+            ChartsModule.init();
+            BudgetModule.init();
+            RecurringModule.init();
+            SettingsModule.init();
+
+            // Theme toggle
+            document.getElementById('themeToggle').addEventListener('click', () => {
+                UIModule.toggleTheme();
+                // Recreate charts for theme colors
+                ChartsModule.updateAll();
+            });
+
+            // Logout
+            document.getElementById('logoutBtn').addEventListener('click', () => {
+                AuthModule.logout();
+            });
+
+            // Hide loading
+            setTimeout(() => {
+                document.getElementById('loadingOverlay').classList.add('hidden');
+            }, 500);
+
+            // Welcome toast
+            UIModule.showToast(`Welcome back, ${user.name}!`, 'success');
+        });
+    </script>
+</body>
+
+</html>
