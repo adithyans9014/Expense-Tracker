@@ -1,32 +1,40 @@
 /* ============================================
    STORAGE MODULE
-   All LocalStorage operations for the app
+   Manages in-memory cache and synchronizes with
+   the Supabase Cloud database.
    ============================================ */
 
 const StorageModule = (() => {
   'use strict';
 
-  // ── Keys ──
   const KEYS = {
     USER: 'etpro_user',
-    TRANSACTIONS: 'etpro_transactions_',
-    BUDGET: 'etpro_budget_',
-    SAVINGS: 'etpro_savings_',
-    RECURRING: 'etpro_recurring_',
     SETTINGS: 'etpro_settings_',
     THEME: 'etpro_theme',
   };
 
+  // ── In-Memory Application State Cache ──
+  const _cache = {
+    transactions: [],
+    budget: { amount: 0, month: '', year: '' },
+    savingsGoal: { target: 0, name: '' },
+    recurring: [],
+    settings: {
+      currency: 'INR',
+      currencySymbol: '₹',
+      dateFormat: 'DD/MM/YYYY',
+    }
+  };
+
   /**
-   * Get the current user ID for keying data.
-   * Falls back to 'demo' if no user found.
+   * Get the current user ID for keying local-only settings.
    */
   function _userId() {
     const user = getUser();
-    return user ? user.id : 'demo';
+    return user ? user.id : 'default';
   }
 
-  // ── User Session ──
+  // ── User Session (Stored in LocalStorage) ──
 
   function saveUser(userData) {
     localStorage.setItem(KEYS.USER, JSON.stringify(userData));
@@ -41,150 +49,366 @@ const StorageModule = (() => {
     localStorage.removeItem(KEYS.USER);
   }
 
-  // ── Transactions ──
+  // ── Data Loader (Async) ──
+
+  async function loadAllData() {
+    const user = getUser();
+    if (!user) return;
+
+    const client = AuthModule.getClient();
+    if (!client) {
+      console.warn('Supabase client is not initialized.');
+      return;
+    }
+
+    const now = new Date();
+    const currentMonth = now.getMonth();
+    const currentYear = now.getFullYear();
+
+    try {
+      // Fetch all user tables in parallel from Supabase Cloud DB
+      const [txRes, budgetRes, savingsRes, recurringRes] = await Promise.all([
+        client.from('transactions').select('*').order('date', { ascending: false }).order('created_at', { ascending: false }),
+        client.from('budgets').select('*').eq('month', currentMonth).eq('year', currentYear).maybeSingle(),
+        client.from('savings_goals').select('*').maybeSingle(),
+        client.from('recurring_transactions').select('*')
+      ]);
+
+      if (txRes.error) throw txRes.error;
+      if (budgetRes.error) throw budgetRes.error;
+      if (savingsRes.error) throw savingsRes.error;
+      if (recurringRes.error) throw recurringRes.error;
+
+      // Cache database models locally in memory
+      _cache.transactions = (txRes.data || []).map(mapTransactionFromDB);
+
+      if (budgetRes.data) {
+        _cache.budget = {
+          amount: parseFloat(budgetRes.data.amount),
+          month: budgetRes.data.month,
+          year: budgetRes.data.year
+        };
+      } else {
+        _cache.budget = { amount: 0, month: currentMonth, year: currentYear };
+      }
+
+      if (savingsRes.data) {
+        _cache.savingsGoal = {
+          name: savingsRes.data.name,
+          target: parseFloat(savingsRes.data.target)
+        };
+      } else {
+        _cache.savingsGoal = { target: 0, name: '' };
+      }
+
+      _cache.recurring = (recurringRes.data || []).map(mapRecurringFromDB);
+
+    } catch (err) {
+      console.error('Failed to load user data from Supabase:', err);
+      throw err;
+    }
+
+    // Load local-only settings
+    const settingsData = localStorage.getItem(KEYS.SETTINGS + _userId());
+    _cache.settings = settingsData ? JSON.parse(settingsData) : {
+      currency: 'INR',
+      currencySymbol: '₹',
+      dateFormat: 'DD/MM/YYYY',
+    };
+  }
+
+  // ── Sync Getters (Instantly returns data from cache) ──
 
   function getTransactions() {
-    const key = KEYS.TRANSACTIONS + _userId();
-    const data = localStorage.getItem(key);
-    return data ? JSON.parse(data) : [];
+    return _cache.transactions;
   }
 
-  function saveTransactions(transactions) {
-    const key = KEYS.TRANSACTIONS + _userId();
-    localStorage.setItem(key, JSON.stringify(transactions));
+  function getBudget() {
+    return _cache.budget;
   }
 
-  function addTransaction(transaction) {
-    const txns = getTransactions();
-    transaction.id = _generateId();
-    transaction.createdAt = new Date().toISOString();
-    txns.unshift(transaction);
-    saveTransactions(txns);
-    return transaction;
+  function getSavingsGoal() {
+    return _cache.savingsGoal;
   }
 
-  function updateTransaction(id, updates) {
-    const txns = getTransactions();
-    const index = txns.findIndex(t => t.id === id);
-    if (index !== -1) {
-      txns[index] = { ...txns[index], ...updates, updatedAt: new Date().toISOString() };
-      saveTransactions(txns);
-      return txns[index];
+  function getRecurring() {
+    return _cache.recurring;
+  }
+
+  function getSettings() {
+    return _cache.settings;
+  }
+
+  function getTheme() {
+    return localStorage.getItem(KEYS.THEME) || 'light';
+  }
+
+  // ── Async Setters / Mutations (Writes to Supabase) ──
+
+  async function addTransaction(transaction) {
+    const client = AuthModule.getClient();
+    if (!client) throw new Error('Supabase client is not initialized.');
+
+    const user = getUser();
+    const { data, error } = await client
+      .from('transactions')
+      .insert([{
+        user_id: user.id,
+        name: transaction.name,
+        amount: transaction.amount,
+        category: transaction.category,
+        date: transaction.date,
+        payment_method: transaction.paymentMethod,
+        notes: transaction.notes,
+        type: transaction.type
+      }])
+      .select();
+
+    if (error) throw error;
+    const newTx = mapTransactionFromDB(data[0]);
+    _cache.transactions.unshift(newTx);
+    return newTx;
+  }
+
+  async function batchAddTransactions(transactionsArray) {
+    const client = AuthModule.getClient();
+    if (!client) throw new Error('Supabase client is not initialized.');
+
+    const user = getUser();
+    const rows = transactionsArray.map(t => ({
+      user_id: user.id,
+      name: t.name,
+      amount: t.amount,
+      category: t.category,
+      date: t.date,
+      payment_method: t.paymentMethod || '',
+      notes: t.notes || '',
+      type: t.type
+    }));
+
+    const { data, error } = await client
+      .from('transactions')
+      .insert(rows)
+      .select();
+
+    if (error) throw error;
+
+    const newTxns = (data || []).map(mapTransactionFromDB);
+    _cache.transactions = [...newTxns, ..._cache.transactions];
+    return newTxns;
+  }
+
+  async function updateTransaction(id, updates) {
+    const client = AuthModule.getClient();
+    if (!client) throw new Error('Supabase client is not initialized.');
+
+    const { data, error } = await client
+      .from('transactions')
+      .update({
+        name: updates.name,
+        amount: updates.amount,
+        category: updates.category,
+        date: updates.date,
+        payment_method: updates.paymentMethod,
+        notes: updates.notes,
+        type: updates.type
+      })
+      .eq('id', id)
+      .select();
+
+    if (error) throw error;
+    if (data && data.length > 0) {
+      const updatedTx = mapTransactionFromDB(data[0]);
+      const index = _cache.transactions.findIndex(t => t.id === id);
+      if (index !== -1) {
+        _cache.transactions[index] = updatedTx;
+      }
+      return updatedTx;
     }
     return null;
   }
 
-  function deleteTransaction(id) {
-    const txns = getTransactions();
-    const filtered = txns.filter(t => t.id !== id);
-    saveTransactions(filtered);
-    return filtered;
+  async function deleteTransaction(id) {
+    const client = AuthModule.getClient();
+    if (!client) throw new Error('Supabase client is not initialized.');
+
+    const { error } = await client
+      .from('transactions')
+      .delete()
+      .eq('id', id);
+
+    if (error) throw error;
+    _cache.transactions = _cache.transactions.filter(t => t.id !== id);
+    return _cache.transactions;
   }
 
-  // ── Budget ──
+  async function saveBudget(budget) {
+    _cache.budget = budget;
+    const client = AuthModule.getClient();
+    if (!client) throw new Error('Supabase client is not initialized.');
 
-  function getBudget() {
-    const key = KEYS.BUDGET + _userId();
-    const data = localStorage.getItem(key);
-    return data ? JSON.parse(data) : { amount: 0, month: '', year: '' };
+    const user = getUser();
+    const { error } = await client
+      .from('budgets')
+      .upsert({
+        user_id: user.id,
+        amount: budget.amount,
+        month: budget.month,
+        year: budget.year
+      }, { onConflict: 'user_id,month,year' });
+
+    if (error) throw error;
   }
 
-  function saveBudget(budget) {
-    const key = KEYS.BUDGET + _userId();
-    localStorage.setItem(key, JSON.stringify(budget));
+  async function saveSavingsGoal(goal) {
+    _cache.savingsGoal = goal;
+    const client = AuthModule.getClient();
+    if (!client) throw new Error('Supabase client is not initialized.');
+
+    const user = getUser();
+    const { error } = await client
+      .from('savings_goals')
+      .upsert({
+        user_id: user.id,
+        name: goal.name,
+        target: goal.target
+      }, { onConflict: 'user_id' });
+
+    if (error) throw error;
   }
 
-  // ── Savings Goal ──
+  async function addRecurring(item) {
+    const client = AuthModule.getClient();
+    if (!client) throw new Error('Supabase client is not initialized.');
 
-  function getSavingsGoal() {
-    const key = KEYS.SAVINGS + _userId();
-    const data = localStorage.getItem(key);
-    return data ? JSON.parse(data) : { target: 0, name: '' };
+    const user = getUser();
+    const { data, error } = await client
+      .from('recurring_transactions')
+      .insert([{
+        user_id: user.id,
+        name: item.name,
+        amount: item.amount,
+        category: item.category,
+        frequency: item.frequency,
+        type: item.type,
+        active: item.active
+      }])
+      .select();
+
+    if (error) throw error;
+    const newRec = mapRecurringFromDB(data[0]);
+    _cache.recurring.push(newRec);
+    return newRec;
   }
 
-  function saveSavingsGoal(goal) {
-    const key = KEYS.SAVINGS + _userId();
-    localStorage.setItem(key, JSON.stringify(goal));
+  async function saveRecurring(recurring) {
+    _cache.recurring = recurring;
+    const client = AuthModule.getClient();
+    if (!client) throw new Error('Supabase client is not initialized.');
+
+    const user = getUser();
+    const rows = recurring.map(r => ({
+      id: r.id,
+      user_id: user.id,
+      name: r.name,
+      amount: r.amount,
+      category: r.category,
+      frequency: r.frequency,
+      type: r.type,
+      active: r.active,
+      last_processed: r.lastProcessed
+    }));
+
+    const { error } = await client
+      .from('recurring_transactions')
+      .upsert(rows);
+
+    if (error) throw error;
   }
 
-  // ── Recurring Transactions ──
+  async function deleteRecurring(id) {
+    const client = AuthModule.getClient();
+    if (!client) throw new Error('Supabase client is not initialized.');
 
-  function getRecurring() {
-    const key = KEYS.RECURRING + _userId();
-    const data = localStorage.getItem(key);
-    return data ? JSON.parse(data) : [];
-  }
+    const { error } = await client
+      .from('recurring_transactions')
+      .delete()
+      .eq('id', id);
 
-  function saveRecurring(recurring) {
-    const key = KEYS.RECURRING + _userId();
-    localStorage.setItem(key, JSON.stringify(recurring));
-  }
-
-  function addRecurring(item) {
-    const list = getRecurring();
-    item.id = _generateId();
-    list.push(item);
-    saveRecurring(list);
-    return item;
-  }
-
-  function deleteRecurring(id) {
-    const list = getRecurring().filter(r => r.id !== id);
-    saveRecurring(list);
-    return list;
-  }
-
-  // ── Settings ──
-
-  function getSettings() {
-    const key = KEYS.SETTINGS + _userId();
-    const data = localStorage.getItem(key);
-    return data ? JSON.parse(data) : {
-      currency: 'USD',
-      currencySymbol: '$',
-      dateFormat: 'MM/DD/YYYY',
-    };
+    if (error) throw error;
+    _cache.recurring = _cache.recurring.filter(r => r.id !== id);
+    return _cache.recurring;
   }
 
   function saveSettings(settings) {
+    _cache.settings = settings;
     const key = KEYS.SETTINGS + _userId();
     localStorage.setItem(key, JSON.stringify(settings));
-  }
-
-  // ── Theme ──
-
-  function getTheme() {
-    return localStorage.getItem(KEYS.THEME) || 'light';
   }
 
   function saveTheme(theme) {
     localStorage.setItem(KEYS.THEME, theme);
   }
 
-  // ── Reset All Data ──
+  async function resetAllData() {
+    const client = AuthModule.getClient();
+    if (!client) throw new Error('Supabase client is not initialized.');
 
-  function resetAllData() {
-    const uid = _userId();
-    localStorage.removeItem(KEYS.TRANSACTIONS + uid);
-    localStorage.removeItem(KEYS.BUDGET + uid);
-    localStorage.removeItem(KEYS.SAVINGS + uid);
-    localStorage.removeItem(KEYS.RECURRING + uid);
-    localStorage.removeItem(KEYS.SETTINGS + uid);
+    const user = getUser();
+    const [tRes, bRes, sRes, rRes] = await Promise.all([
+      client.from('transactions').delete().eq('user_id', user.id),
+      client.from('budgets').delete().eq('user_id', user.id),
+      client.from('savings_goals').delete().eq('user_id', user.id),
+      client.from('recurring_transactions').delete().eq('user_id', user.id)
+    ]);
+    if (tRes.error) throw tRes.error;
+    if (bRes.error) throw bRes.error;
+    if (sRes.error) throw sRes.error;
+    if (rRes.error) throw rRes.error;
+
+    _cache.transactions = [];
+    _cache.budget = { amount: 0, month: '', year: '' };
+    _cache.savingsGoal = { target: 0, name: '' };
+    _cache.recurring = [];
   }
 
-  // ── Helpers ──
+  // ── Database Model Mappers ──
 
-  function _generateId() {
-    return Date.now().toString(36) + Math.random().toString(36).substr(2, 9);
+  function mapTransactionFromDB(dbTx) {
+    return {
+      id: dbTx.id,
+      name: dbTx.name,
+      amount: parseFloat(dbTx.amount),
+      category: dbTx.category,
+      date: dbTx.date,
+      paymentMethod: dbTx.payment_method || '',
+      notes: dbTx.notes || '',
+      type: dbTx.type,
+      createdAt: dbTx.created_at,
+      updatedAt: dbTx.updated_at
+    };
+  }
+
+  function mapRecurringFromDB(dbRec) {
+    return {
+      id: dbRec.id,
+      name: dbRec.name,
+      amount: parseFloat(dbRec.amount),
+      category: dbRec.category,
+      frequency: dbRec.frequency,
+      type: dbRec.type,
+      active: dbRec.active,
+      lastProcessed: dbRec.last_processed || null
+    };
   }
 
   // ── Public API ──
   return {
-    saveUser, getUser, clearUser,
-    getTransactions, saveTransactions, addTransaction, updateTransaction, deleteTransaction,
+    saveUser, getUser, clearUser, loadAllData,
+    getTransactions, addTransaction, batchAddTransactions, updateTransaction, deleteTransaction,
     getBudget, saveBudget,
     getSavingsGoal, saveSavingsGoal,
-    getRecurring, saveRecurring, addRecurring, deleteRecurring,
+    getRecurring, addRecurring, saveRecurring, deleteRecurring,
     getSettings, saveSettings,
     getTheme, saveTheme,
     resetAllData,

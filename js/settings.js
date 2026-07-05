@@ -34,6 +34,11 @@ const SettingsModule = (() => {
         const settings = StorageModule.getSettings();
         const select = document.getElementById('currencySelect');
         if (select) select.value = settings.currency || 'USD';
+
+        const alertsCheckbox = document.getElementById('settingsAlertsCheckbox');
+        if (alertsCheckbox) {
+            alertsCheckbox.checked = settings.enableAlerts !== false;
+        }
     }
 
     // ── Bind All Settings Handlers ──
@@ -99,6 +104,30 @@ const SettingsModule = (() => {
             themeBtn.addEventListener('click', () => {
                 const newTheme = UIModule.toggleTheme();
                 themeBtn.innerHTML = `<i class="fas fa-${newTheme === 'dark' ? 'sun' : 'moon'}"></i> ${newTheme === 'dark' ? 'Light' : 'Dark'} Mode`;
+            });
+        }
+
+        // Budget Alerts Toggle
+        const alertsCheckbox = document.getElementById('settingsAlertsCheckbox');
+        if (alertsCheckbox) {
+            alertsCheckbox.addEventListener('change', () => {
+                const settings = StorageModule.getSettings();
+                settings.enableAlerts = alertsCheckbox.checked;
+                StorageModule.saveSettings(settings);
+
+                if (alertsCheckbox.checked) {
+                    if ('Notification' in window && Notification.permission !== 'granted' && Notification.permission !== 'denied') {
+                        Notification.requestPermission().then(permission => {
+                            if (permission === 'granted') {
+                                UIModule.showToast('Budget alerts enabled!', 'success');
+                            }
+                        });
+                    } else {
+                        UIModule.showToast('Budget alerts enabled!', 'success');
+                    }
+                } else {
+                    UIModule.showToast('Budget alerts disabled.', 'info');
+                }
             });
         }
     }

@@ -54,7 +54,7 @@ const CSVModule = (() => {
             if (!file) return;
 
             const reader = new FileReader();
-            reader.onload = (event) => {
+            reader.onload = async (event) => {
                 try {
                     const text = event.target.result;
                     const lines = text.split('\n').filter(l => l.trim());
@@ -66,7 +66,7 @@ const CSVModule = (() => {
 
                     // Skip header row
                     const rows = lines.slice(1);
-                    let imported = 0;
+                    const transactionsToImport = [];
                     let skipped = 0;
 
                     rows.forEach(row => {
@@ -75,7 +75,7 @@ const CSVModule = (() => {
                             const [date, name, type, category, amount, paymentMethod, notes] = cols;
 
                             if (name && amount && !isNaN(parseFloat(amount))) {
-                                StorageModule.addTransaction({
+                                transactionsToImport.push({
                                     date: date || new Date().toISOString().split('T')[0],
                                     name: name.trim(),
                                     type: (type || 'expense').toLowerCase().trim(),
@@ -84,7 +84,6 @@ const CSVModule = (() => {
                                     paymentMethod: paymentMethod || '',
                                     notes: notes || '',
                                 });
-                                imported++;
                             } else {
                                 skipped++;
                             }
@@ -93,7 +92,22 @@ const CSVModule = (() => {
                         }
                     });
 
-                    UIModule.showToast(`Imported ${imported} transactions${skipped > 0 ? ` (${skipped} skipped)` : ''}`, 'success');
+                    if (transactionsToImport.length > 0) {
+                        const loading = document.getElementById('loadingOverlay');
+                        if (loading) loading.classList.remove('hidden');
+
+                        try {
+                            await StorageModule.batchAddTransactions(transactionsToImport);
+                            UIModule.showToast(`Imported ${transactionsToImport.length} transactions${skipped > 0 ? ` (${skipped} skipped)` : ''}`, 'success');
+                        } catch (err) {
+                            UIModule.showToast('Database import failed', 'error');
+                            console.error(err);
+                        } finally {
+                            if (loading) loading.classList.add('hidden');
+                        }
+                    } else {
+                        UIModule.showToast(`No transactions imported${skipped > 0 ? ` (${skipped} skipped)` : ''}`, 'warning');
+                    }
 
                     // Refresh UI
                     AppModule.updateDashboard();

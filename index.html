@@ -20,8 +20,15 @@
   <link rel="stylesheet" href="styles/components.css" />
   <link rel="stylesheet" href="styles/login.css" />
 
+  <!-- Supabase Client Library -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
   <!-- Favicon -->
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💰</text></svg>" />
+
+  <!-- PWA Manifest -->
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#6366f1" />
 </head>
 <body>
   <!-- Loading Overlay -->
@@ -56,11 +63,71 @@
         beautiful analytics, and effortless budgeting.
       </p>
 
-      <!-- Demo Button -->
-      <button class="btn-demo" id="demoLoginBtn">
-        <i class="fas fa-rocket"></i>
-        Enter Demo Mode
-      </button>
+      <!-- Social Logins -->
+      <div class="login-social-group">
+        <button class="btn-social btn-google" id="googleLoginBtn">
+          <i class="fab fa-google"></i>
+          Continue with Google
+        </button>
+      </div>
+
+      <!-- Divider -->
+      <div class="login-divider">or</div>
+
+      <!-- Auth Tabs -->
+      <div class="login-tabs">
+        <button class="login-tab active" id="tabSignIn">Sign In</button>
+        <button class="login-tab" id="tabSignUp">Sign Up</button>
+      </div>
+
+      <!-- Sign In Form -->
+      <form class="login-form active" id="signInForm">
+        <div class="form-group">
+          <label for="signInEmail">Email Address</label>
+          <div class="input-wrapper">
+            <input type="email" id="signInEmail" placeholder="your@email.com" required />
+            <i class="fas fa-envelope"></i>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="signInPassword">Password</label>
+          <div class="input-wrapper">
+            <input type="password" id="signInPassword" placeholder="••••••••" required />
+            <i class="fas fa-lock"></i>
+          </div>
+        </div>
+        <button type="submit" class="login-action-btn" id="signInBtn">
+          <i class="fas fa-sign-in-alt"></i> Sign In
+        </button>
+      </form>
+
+      <!-- Sign Up Form -->
+      <form class="login-form" id="signUpForm">
+        <div class="form-group">
+          <label for="signUpName">Full Name</label>
+          <div class="input-wrapper">
+            <input type="text" id="signUpName" placeholder="Alex Johnson" required />
+            <i class="fas fa-user"></i>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="signUpEmail">Email Address</label>
+          <div class="input-wrapper">
+            <input type="email" id="signUpEmail" placeholder="your@email.com" required />
+            <i class="fas fa-envelope"></i>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="signUpPassword">Password</label>
+          <div class="input-wrapper">
+            <input type="password" id="signUpPassword" placeholder="•••••••• (min 6 chars)" required minlength="6" />
+            <i class="fas fa-lock"></i>
+          </div>
+        </div>
+        <button type="submit" class="login-action-btn" id="signUpBtn">
+          <i class="fas fa-user-plus"></i> Create Account
+        </button>
+      </form>
 
       <!-- Footer -->
       <div class="login-footer">
@@ -78,27 +145,7 @@
   <script src="js/auth.js"></script>
   <script>
     // Initialize login page
-    document.addEventListener('DOMContentLoaded', () => {
-      // Check if already logged in
-      const user = StorageModule.getUser();
-      if (user) {
-        window.location.href = 'dashboard.html';
-        return;
-      }
-
-      // Generate particles
-      const particlesContainer = document.getElementById('particles');
-      for (let i = 0; i < 30; i++) {
-        const particle = document.createElement('div');
-        particle.className = 'particle';
-        particle.style.left = Math.random() * 100 + '%';
-        particle.style.animationDuration = (Math.random() * 15 + 10) + 's';
-        particle.style.animationDelay = (Math.random() * 10) + 's';
-        particle.style.width = (Math.random() * 4 + 2) + 'px';
-        particle.style.height = particle.style.width;
-        particlesContainer.appendChild(particle);
-      }
-
+    document.addEventListener('DOMContentLoaded', async () => {
       // Init theme
       UIModule.initTheme();
 
@@ -110,13 +157,135 @@
         icon.className = theme === 'dark' ? 'fas fa-sun' : 'fas fa-moon';
       });
 
-      // Init Auth
+      // Init Auth Client
       AuthModule.init();
 
+      // Check if already logged in (async session check)
+      const user = await AuthModule.checkAuth(true); // pass true to prevent redirecting to index.html on login page
+      if (user) {
+        window.location.href = 'dashboard.html';
+        return;
+      }
+
+      // Generate particles
+      const particlesContainer = document.getElementById('particles');
+      if (particlesContainer) {
+        for (let i = 0; i < 30; i++) {
+          const particle = document.createElement('div');
+          particle.className = 'particle';
+          particle.style.left = Math.random() * 100 + '%';
+          particle.style.animationDuration = (Math.random() * 15 + 10) + 's';
+          particle.style.animationDelay = (Math.random() * 10) + 's';
+          particle.style.width = (Math.random() * 4 + 2) + 'px';
+          particle.style.height = particle.style.width;
+          particlesContainer.appendChild(particle);
+        }
+      }
+
+      // Tab Switching
+      const tabSignIn = document.getElementById('tabSignIn');
+      const tabSignUp = document.getElementById('tabSignUp');
+      const signInForm = document.getElementById('signInForm');
+      const signUpForm = document.getElementById('signUpForm');
+
+      if (tabSignIn && tabSignUp && signInForm && signUpForm) {
+        tabSignIn.addEventListener('click', () => {
+          tabSignIn.classList.add('active');
+          tabSignUp.classList.remove('active');
+          signInForm.classList.add('active');
+          signUpForm.classList.remove('active');
+        });
+
+        tabSignUp.addEventListener('click', () => {
+          tabSignUp.classList.add('active');
+          tabSignIn.classList.remove('active');
+          signUpForm.classList.add('active');
+          signInForm.classList.remove('active');
+        });
+      }
+
+      // Handle Sign In Submission
+      if (signInForm) {
+        signInForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const email = document.getElementById('signInEmail').value.trim();
+          const password = document.getElementById('signInPassword').value;
+          const btn = document.getElementById('signInBtn');
+          
+          try {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Signing In...';
+            await AuthModule.signIn(email, password);
+          } catch (err) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fas fa-sign-in-alt"></i> Sign In';
+            UIModule.showToast(err.message || 'Failed to sign in', 'error');
+          }
+        });
+      }
+
+      // Handle Sign Up Submission
+      if (signUpForm) {
+        signUpForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const name = document.getElementById('signUpName').value.trim();
+          const email = document.getElementById('signUpEmail').value.trim();
+          const password = document.getElementById('signUpPassword').value;
+          const btn = document.getElementById('signUpBtn');
+
+          try {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Creating...';
+            const user = await AuthModule.signUp(email, password, name);
+            
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fas fa-user-plus"></i> Create Account';
+            
+            if (user) {
+              // If Supabase immediately returns a session (auto-confirmation enabled), the auth module redirects.
+              // Otherwise, we show a success toast and ask them to verify or sign in.
+              UIModule.showToast('Registration successful! Please confirm your email or sign in.', 'success');
+              signUpForm.reset();
+              if (tabSignIn) tabSignIn.click();
+            }
+          } catch (err) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fas fa-user-plus"></i> Create Account';
+            UIModule.showToast(err.message || 'Failed to sign up', 'error');
+          }
+        });
+      }
+
+      // Handle Google Login Click
+      const googleBtn = document.getElementById('googleLoginBtn');
+      if (googleBtn) {
+        googleBtn.addEventListener('click', async () => {
+          try {
+            googleBtn.disabled = true;
+            googleBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Connecting...';
+            await AuthModule.signInWithOAuth('google');
+          } catch (err) {
+            googleBtn.disabled = false;
+            googleBtn.innerHTML = '<i class="fab fa-google"></i> Continue with Google';
+            UIModule.showToast(err.message || 'Google Sign In failed', 'error');
+          }
+        });
+      }
+
+
+
       // Hide loading
-      setTimeout(() => {
-        document.getElementById('loadingOverlay').classList.add('hidden');
-      }, 600);
+      const loading = document.getElementById('loadingOverlay');
+      if (loading) {
+        loading.classList.add('hidden');
+      }
+
+      // Register PWA Service Worker
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('sw.js')
+          .then(reg => console.log('ServiceWorker registered:', reg))
+          .catch(err => console.error('ServiceWorker registration failed:', err));
+      }
     });
   </script>
 </body>

@@ -180,12 +180,16 @@ const AppModule = (() => {
                 e.stopPropagation();
                 const confirmed = await UIModule.confirm('Are you sure you want to delete this transaction?', 'Delete Transaction');
                 if (confirmed) {
-                    StorageModule.deleteTransaction(btn.dataset.id);
-                    UIModule.showToast('Transaction deleted', 'success');
-                    renderTransactions();
-                    updateDashboard();
-                    if (typeof ChartsModule !== 'undefined') ChartsModule.updateAll();
-                    if (typeof BudgetModule !== 'undefined') BudgetModule.update();
+                    try {
+                        await StorageModule.deleteTransaction(btn.dataset.id);
+                        UIModule.showToast('Transaction deleted', 'success');
+                        renderTransactions();
+                        updateDashboard();
+                        if (typeof ChartsModule !== 'undefined') ChartsModule.updateAll();
+                        if (typeof BudgetModule !== 'undefined') BudgetModule.update();
+                    } catch (err) {
+                        UIModule.showToast(err.message || 'Failed to delete transaction', 'error');
+                    }
                 }
             });
         });
@@ -248,9 +252,9 @@ const AppModule = (() => {
         const form = document.getElementById('transactionForm');
         if (!form) return;
 
-        form.addEventListener('submit', (e) => {
+        form.addEventListener('submit', async (e) => {
             e.preventDefault();
-            _saveTransaction();
+            await _saveTransaction();
         });
 
         // Clear form
@@ -268,13 +272,13 @@ const AppModule = (() => {
         });
     }
 
-    function _saveTransaction() {
+    async function _saveTransaction() {
         const name = document.getElementById('txName')?.value.trim();
         const amount = document.getElementById('txAmount')?.value;
         const category = document.getElementById('txCategory')?.value;
         const date = document.getElementById('txDate')?.value;
         const paymentMethod = document.getElementById('txPayment')?.value;
-        const notes = document.getElementById('txNotes')?.value.trim();
+        let notes = document.getElementById('txNotes')?.value.trim();
         const typeEl = document.querySelector('.toggle-option.active');
         const type = typeEl?.dataset.type || 'expense';
 
@@ -283,29 +287,61 @@ const AppModule = (() => {
             return;
         }
 
-        if (parseFloat(amount) <= 0) {
+        const parsedAmount = parseFloat(amount);
+        if (parsedAmount <= 0) {
             UIModule.showToast('Amount must be greater than zero', 'warning');
             return;
         }
 
-        const txData = { name, amount: parseFloat(amount), category, date, paymentMethod, notes, type };
+        // Multi-currency conversion logic
+        let finalAmount = parsedAmount;
+        if (typeof CurrencyModule !== 'undefined') {
+            const selectedCurrency = CurrencyModule.getSelectedCurrency();
+            const baseCurrency = StorageModule.getSettings().currency || 'INR';
 
-        if (editingId) {
-            StorageModule.updateTransaction(editingId, txData);
-            UIModule.showToast('Transaction updated successfully!', 'success');
-            editingId = null;
-            document.getElementById('formTitle')?.textContent && (document.getElementById('formTitle').textContent = 'Add Transaction');
-            document.getElementById('submitBtn')?.textContent && (document.getElementById('submitBtn').innerHTML = '<i class="fas fa-plus"></i> Add Transaction');
-        } else {
-            StorageModule.addTransaction(txData);
-            UIModule.showToast('Transaction added successfully!', 'success');
+            if (selectedCurrency !== baseCurrency) {
+                finalAmount = CurrencyModule.convert(parsedAmount, selectedCurrency, baseCurrency);
+                
+                // Append conversion info to notes
+                const currencyTag = `[Spent ${selectedCurrency} ${parsedAmount.toFixed(2)}]`;
+                notes = notes ? `${notes}\n${currencyTag}` : currencyTag;
+            }
         }
 
-        _clearForm();
-        updateDashboard();
-        renderTransactions();
-        if (typeof ChartsModule !== 'undefined') ChartsModule.updateAll();
-        if (typeof BudgetModule !== 'undefined') BudgetModule.update();
+        const txData = { name, amount: finalAmount, category, date, paymentMethod, notes, type };
+
+        const submitBtn = document.getElementById('submitBtn');
+        const originalBtnHTML = submitBtn ? submitBtn.innerHTML : '';
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
+        }
+
+        try {
+            if (editingId) {
+                await StorageModule.updateTransaction(editingId, txData);
+                UIModule.showToast('Transaction updated successfully!', 'success');
+                editingId = null;
+                document.getElementById('formTitle')?.textContent && (document.getElementById('formTitle').textContent = 'Add Transaction');
+                if (submitBtn) submitBtn.innerHTML = '<i class="fas fa-plus"></i> Add Transaction';
+            } else {
+                await StorageModule.addTransaction(txData);
+                UIModule.showToast('Transaction added successfully!', 'success');
+            }
+
+            _clearForm();
+            updateDashboard();
+            renderTransactions();
+            if (typeof ChartsModule !== 'undefined') ChartsModule.updateAll();
+            if (typeof BudgetModule !== 'undefined') BudgetModule.update();
+        } catch (err) {
+            UIModule.showToast(err.message || 'Failed to save transaction', 'error');
+            if (submitBtn) {
+                submitBtn.innerHTML = originalBtnHTML;
+            }
+        } finally {
+            if (submitBtn) submitBtn.disabled = false;
+        }
     }
 
     function _editTransaction(id) {
@@ -341,6 +377,10 @@ const AppModule = (() => {
     function _clearForm() {
         editingId = null;
         document.getElementById('transactionForm')?.reset();
+
+        if (typeof CurrencyModule !== 'undefined') {
+            CurrencyModule.resetCurrency();
+        }
 
         // Reset toggle
         document.querySelectorAll('.toggle-option').forEach((opt, i) => {

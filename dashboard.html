@@ -20,6 +20,12 @@
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 
+    <!-- Supabase JS -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+    <!-- Tesseract OCR JS -->
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
     <!-- Styles -->
     <link rel="stylesheet" href="styles/variables.css" />
     <link rel="stylesheet" href="styles/base.css" />
@@ -31,6 +37,10 @@
     <!-- Favicon -->
     <link rel="icon"
         href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💰</text></svg>" />
+
+    <!-- PWA Manifest -->
+    <link rel="manifest" href="manifest.json" />
+    <meta name="theme-color" content="#6366f1" />
 </head>
 
 <body>
@@ -213,67 +223,98 @@
                         </div>
                     </div>
 
-                    <div class="card" style="max-width:700px">
-                        <form id="transactionForm">
-                            <!-- Income/Expense Toggle -->
-                            <div class="form-group">
-                                <label class="form-label">Transaction Type</label>
-                                <div class="toggle-group">
-                                    <div class="toggle-option income" data-type="income"><i class="fas fa-arrow-up"
-                                            style="margin-right:4px"></i> Income</div>
-                                    <div class="toggle-option expense active" data-type="expense"><i
-                                            class="fas fa-arrow-down" style="margin-right:4px"></i> Expense</div>
+                    <div class="add-transaction-container">
+                        <div class="card form-card">
+                            <form id="transactionForm">
+                                <!-- Income/Expense Toggle -->
+                                <div class="form-group">
+                                    <label class="form-label">Transaction Type</label>
+                                    <div class="toggle-group">
+                                        <div class="toggle-option income" data-type="income"><i class="fas fa-arrow-up"
+                                                style="margin-right:4px"></i> Income</div>
+                                        <div class="toggle-option expense active" data-type="expense"><i
+                                                class="fas fa-arrow-down" style="margin-right:4px"></i> Expense</div>
+                                    </div>
                                 </div>
+
+                                <div class="form-grid">
+                                    <div class="form-group">
+                                        <label class="form-label" for="txName">Transaction Name *</label>
+                                        <input type="text" class="form-input" id="txName"
+                                            placeholder="e.g. Grocery shopping" required />
+                                    </div>
+
+                                    <div class="form-group amount-group">
+                                        <label class="form-label" for="txAmount">Amount *</label>
+                                        <div class="amount-input-wrapper">
+                                            <input type="number" class="form-input" id="txAmount" placeholder="0.00" step="0.01" min="0.01" required />
+                                            <select class="form-select currency-select" id="txCurrencySelect"></select>
+                                        </div>
+                                        <span class="currency-conversion-preview hidden" id="txConversionPreview">≈ ₹0.00</span>
+                                    </div>
+
+                                    <div class="form-group">
+                                        <label class="form-label" for="txCategory">Category *</label>
+                                        <select class="form-select" id="txCategory" required>
+                                            <option value="">Select category</option>
+                                        </select>
+                                    </div>
+
+                                    <div class="form-group">
+                                        <label class="form-label" for="txDate">Date *</label>
+                                        <input type="date" class="form-input" id="txDate" required />
+                                    </div>
+
+                                    <div class="form-group">
+                                        <label class="form-label" for="txPayment">Payment Method</label>
+                                        <select class="form-select" id="txPayment">
+                                            <option value="">Select method</option>
+                                        </select>
+                                    </div>
+
+                                    <div class="form-group form-grid-full">
+                                        <label class="form-label" for="txNotes">Notes (Optional)</label>
+                                        <textarea class="form-textarea" id="txNotes"
+                                            placeholder="Add any notes..."></textarea>
+                                    </div>
+                                </div>
+
+                                <div class="form-actions">
+                                    <button type="submit" class="btn btn-primary btn-lg" id="submitBtn">
+                                        <i class="fas fa-plus"></i> Add Transaction
+                                    </button>
+                                    <button type="button" class="btn btn-secondary btn-lg" id="clearFormBtn">
+                                        <i class="fas fa-eraser"></i> Clear Form
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+
+                        <!-- Smart Receipt Scanner Card -->
+                        <div class="card ocr-card">
+                            <div class="ocr-header">
+                                <h3><i class="fas fa-expand"></i> Smart Receipt Scanner</h3>
+                                <p>Upload receipt images to auto-fill details.</p>
+                            </div>
+                            
+                            <div class="ocr-dropzone" id="ocrDropzone">
+                                <i class="fas fa-cloud-arrow-up ocr-upload-icon"></i>
+                                <p class="ocr-dropzone-text">Drag & drop receipt here or <span>browse</span></p>
+                                <input type="file" id="ocrFileInput" accept="image/*" style="display:none" />
                             </div>
 
-                            <div class="form-grid">
-                                <div class="form-group">
-                                    <label class="form-label" for="txName">Transaction Name *</label>
-                                    <input type="text" class="form-input" id="txName"
-                                        placeholder="e.g. Grocery shopping" required />
-                                </div>
-
-                                <div class="form-group">
-                                    <label class="form-label" for="txAmount">Amount *</label>
-                                    <input type="number" class="form-input" id="txAmount" placeholder="0.00" step="0.01"
-                                        min="0.01" required />
-                                </div>
-
-                                <div class="form-group">
-                                    <label class="form-label" for="txCategory">Category *</label>
-                                    <select class="form-select" id="txCategory" required>
-                                        <option value="">Select category</option>
-                                    </select>
-                                </div>
-
-                                <div class="form-group">
-                                    <label class="form-label" for="txDate">Date *</label>
-                                    <input type="date" class="form-input" id="txDate" required />
-                                </div>
-
-                                <div class="form-group">
-                                    <label class="form-label" for="txPayment">Payment Method</label>
-                                    <select class="form-select" id="txPayment">
-                                        <option value="">Select method</option>
-                                    </select>
-                                </div>
-
-                                <div class="form-group form-grid-full">
-                                    <label class="form-label" for="txNotes">Notes (Optional)</label>
-                                    <textarea class="form-textarea" id="txNotes"
-                                        placeholder="Add any notes..."></textarea>
-                                </div>
-                            </div>
-
-                            <div class="form-actions">
-                                <button type="submit" class="btn btn-primary btn-lg" id="submitBtn">
-                                    <i class="fas fa-plus"></i> Add Transaction
+                            <div class="ocr-preview hidden" id="ocrPreviewContainer">
+                                <img id="ocrImagePreview" src="" alt="Receipt Preview" />
+                                <button type="button" class="btn btn-sm btn-ghost danger-btn" id="ocrRemoveBtn">
+                                    <i class="fas fa-trash"></i> Remove
                                 </button>
-                                <button type="button" class="btn btn-secondary btn-lg" id="clearFormBtn">
-                                    <i class="fas fa-eraser"></i> Clear Form
-                                </button>
                             </div>
-                        </form>
+
+                            <div class="ocr-status hidden" id="ocrStatus">
+                                <div class="ocr-spinner"></div>
+                                <span id="ocrStatusText">Analyzing receipt...</span>
+                            </div>
+                        </div>
                     </div>
                 </section>
 
@@ -667,6 +708,22 @@
                             </div>
                         </div>
 
+                        <!-- Preferences -->
+                        <div class="settings-group">
+                            <h3 class="settings-group-title"><i class="fas fa-sliders-h"
+                                    style="margin-right:8px"></i>Preferences</h3>
+                            <div class="settings-item">
+                                <div class="settings-item-info">
+                                    <div class="settings-item-label">Budget Alerts</div>
+                                    <div class="settings-item-desc">Notify when overall monthly spending reaches 80% or 100% of budget limit</div>
+                                </div>
+                                <label class="switch-toggle">
+                                    <input type="checkbox" id="settingsAlertsCheckbox" checked>
+                                    <span class="switch-slider"></span>
+                                </label>
+                            </div>
+                        </div>
+
                         <!-- Data Management -->
                         <div class="settings-group">
                             <h3 class="settings-group-title"><i class="fas fa-database"
@@ -709,10 +766,9 @@
                             <h3 class="settings-group-title"><i class="fas fa-circle-info"
                                     style="margin-right:8px"></i>About</h3>
                             <div style="font-size:var(--fs-sm);color:var(--text-tertiary);line-height:1.8">
-                                <p><strong style="color:var(--text-primary)">Expense Tracker Pro</strong> v1.0.0</p>
-                                <p>A premium personal finance tracker built with HTML5, CSS3 &amp; Vanilla JavaScript.
-                                </p>
-                                <p>Data is stored locally in your browser. No data is sent to any server.</p>
+                                <p><strong style="color:var(--text-primary)">Expense Tracker Pro</strong> v1.1.0</p>
+                                <p>A premium cloud-connected personal finance tracker built with HTML5, CSS3, Vanilla JavaScript, and Supabase Cloud.</p>
+                                <p>Your data is securely synchronized and stored in your private cloud database. Supports Progressive Web App (PWA) installation, offline access, real-time currency conversions, and automated smart receipt scanning.</p>
                             </div>
                         </div>
                     </div>
@@ -732,49 +788,97 @@
     <script src="js/recurring.js"></script>
     <script src="js/csv.js"></script>
     <script src="js/settings.js"></script>
+    <script src="js/ocr.js"></script>
+    <script src="js/currency.js"></script>
 
     <script>
         // ── Dashboard Initialization ──
-        document.addEventListener('DOMContentLoaded', () => {
-            // Auth guard
-            const user = AuthModule.checkAuth();
-            if (!user) return;
+        document.addEventListener('DOMContentLoaded', async () => {
+            const loadingOverlay = document.getElementById('loadingOverlay');
+            if (loadingOverlay) {
+                loadingOverlay.classList.remove('hidden');
+            }
 
-            // Initialize theme
-            UIModule.initTheme();
+            try {
+                // Initialize theme
+                UIModule.initTheme();
 
-            // Display user info
-            UIModule.displayUser(user);
+                // 1. Auth guard (Async check)
+                const user = await AuthModule.checkAuth();
+                if (!user) return; // Will redirect to index.html inside checkAuth if null
 
-            // Initialize sidebar navigation
-            UIModule.initSidebar();
+                // 2. Fetch all user database tables in parallel and cache them
+                await StorageModule.loadAllData();
 
-            // Initialize core modules
-            AppModule.init();
-            ChartsModule.init();
-            BudgetModule.init();
-            RecurringModule.init();
-            SettingsModule.init();
+                // Display user info
+                UIModule.displayUser(user);
 
-            // Theme toggle
-            document.getElementById('themeToggle').addEventListener('click', () => {
-                UIModule.toggleTheme();
-                // Recreate charts for theme colors
-                ChartsModule.updateAll();
-            });
+                // Initialize sidebar navigation
+                UIModule.initSidebar();
 
-            // Logout
-            document.getElementById('logoutBtn').addEventListener('click', () => {
-                AuthModule.logout();
-            });
+                // Initialize core modules (await RecurringModule since it inserts due items to DB)
+                AppModule.init();
+                ChartsModule.init();
+                BudgetModule.init();
+                await RecurringModule.init();
+                SettingsModule.init();
+                OCRModule.init();
+                await CurrencyModule.init();
 
-            // Hide loading
-            setTimeout(() => {
-                document.getElementById('loadingOverlay').classList.add('hidden');
-            }, 500);
+                // Theme toggle
+                document.getElementById('themeToggle').addEventListener('click', () => {
+                    UIModule.toggleTheme();
+                    // Recreate charts for theme colors
+                    ChartsModule.updateAll();
+                });
 
-            // Welcome toast
-            UIModule.showToast(`Welcome back, ${user.name}!`, 'success');
+                // Logout
+                document.getElementById('logoutBtn').addEventListener('click', async () => {
+                    await AuthModule.logout();
+                });
+
+                // Welcome toast / Greeting logic
+                const justLoggedIn = sessionStorage.getItem('etpro_just_logged_in');
+                const justRegistered = sessionStorage.getItem('etpro_just_registered');
+
+                if (justRegistered) {
+                    UIModule.showToast(`Welcome to Expense Tracker Pro, ${user.name}! Your account is ready.`, 'success');
+                    sessionStorage.removeItem('etpro_just_registered');
+                } else if (justLoggedIn) {
+                    UIModule.showToast(`Logged in successfully. Welcome, ${user.name}!`, 'success');
+                    sessionStorage.removeItem('etpro_just_logged_in');
+                }
+
+                // Register PWA Service Worker
+                if ('serviceWorker' in navigator) {
+                    navigator.serviceWorker.register('sw.js')
+                        .then(reg => console.log('ServiceWorker registered:', reg))
+                        .catch(err => console.error('ServiceWorker registration failed:', err));
+                }
+
+                // Auto-prompt for notification permission if budget alerts are enabled
+                const settings = StorageModule.getSettings();
+                if (settings.enableAlerts !== false && 'Notification' in window && Notification.permission === 'default') {
+                    setTimeout(() => {
+                        Notification.requestPermission().then(permission => {
+                            if (permission === 'granted') {
+                                UIModule.showToast('Budget alerts enabled!', 'success');
+                                if (typeof BudgetModule !== 'undefined') {
+                                    BudgetModule.update();
+                                }
+                            }
+                        });
+                    }, 2500);
+                }
+            } catch (err) {
+                console.error('Initialization error:', err);
+                UIModule.showToast('Failed to load dashboard data. Please refresh.', 'error');
+            } finally {
+                // Hide loading overlay
+                if (loadingOverlay) {
+                    loadingOverlay.classList.add('hidden');
+                }
+            }
         });
     </script>
 </body>

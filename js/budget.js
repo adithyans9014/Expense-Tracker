@@ -27,7 +27,7 @@ const BudgetModule = (() => {
         const form = document.getElementById('budgetForm');
         if (!form) return;
 
-        form.addEventListener('submit', (e) => {
+        form.addEventListener('submit', async (e) => {
             e.preventDefault();
             const amount = parseFloat(document.getElementById('budgetAmount')?.value);
             if (!amount || amount <= 0) {
@@ -36,14 +36,30 @@ const BudgetModule = (() => {
             }
 
             const now = new Date();
-            StorageModule.saveBudget({
-                amount,
-                month: now.getMonth(),
-                year: now.getFullYear(),
-            });
+            const submitBtn = form.querySelector('button[type="submit"]');
+            const originalHTML = submitBtn ? submitBtn.innerHTML : '';
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
+            }
 
-            UIModule.showToast('Budget set successfully!', 'success');
-            _updateBudgetDisplay();
+            try {
+                await StorageModule.saveBudget({
+                    amount,
+                    month: now.getMonth(),
+                    year: now.getFullYear(),
+                });
+
+                UIModule.showToast('Budget set successfully!', 'success');
+                _updateBudgetDisplay();
+            } catch (err) {
+                UIModule.showToast(err.message || 'Failed to save budget', 'error');
+            } finally {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = originalHTML;
+                }
+            }
         });
     }
 
@@ -109,6 +125,11 @@ const BudgetModule = (() => {
             if (warningEl) warningEl.style.display = 'none';
         }
 
+        // Check budget alert levels
+        if (budgetAmount > 0) {
+            _checkBudgetAlerts(monthlyExpense, budgetAmount);
+        }
+
         // Category breakdown
         _renderCategoryBreakdown(transactions, now, budgetAmount);
     }
@@ -157,7 +178,7 @@ const BudgetModule = (() => {
         const form = document.getElementById('savingsForm');
         if (!form) return;
 
-        form.addEventListener('submit', (e) => {
+        form.addEventListener('submit', async (e) => {
             e.preventDefault();
             const name = document.getElementById('savingsName')?.value.trim();
             const target = parseFloat(document.getElementById('savingsTarget')?.value);
@@ -167,9 +188,25 @@ const BudgetModule = (() => {
                 return;
             }
 
-            StorageModule.saveSavingsGoal({ name, target });
-            UIModule.showToast('Savings goal set!', 'success');
-            _updateSavingsDisplay();
+            const submitBtn = form.querySelector('button[type="submit"]');
+            const originalHTML = submitBtn ? submitBtn.innerHTML : '';
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
+            }
+
+            try {
+                await StorageModule.saveSavingsGoal({ name, target });
+                UIModule.showToast('Savings goal set!', 'success');
+                _updateSavingsDisplay();
+            } catch (err) {
+                UIModule.showToast(err.message || 'Failed to save savings goal', 'error');
+            } finally {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = originalHTML;
+                }
+            }
         });
     }
 
@@ -208,6 +245,61 @@ const BudgetModule = (() => {
             const offset = circumference - (percentage / 100) * circumference;
             ring.style.strokeDasharray = circumference;
             ring.style.strokeDashoffset = offset;
+        }
+    }
+
+    function _checkBudgetAlerts(spent, budget) {
+        if (budget <= 0) return;
+
+        // Check if alerts settings are enabled (default to true)
+        const settings = StorageModule.getSettings();
+        if (settings.enableAlerts === false) return;
+
+        const percentage = (spent / budget) * 100;
+        const now = new Date();
+        const monthKey = `${now.getFullYear()}-${now.getMonth()}`;
+        const user = StorageModule.getUser();
+        const userId = user ? user.id : 'default';
+
+        const sessionKey80 = `etpro_alert_80_${userId}_${monthKey}`;
+        const sessionKey100 = `etpro_alert_100_${userId}_${monthKey}`;
+
+        // 100% threshold
+        if (percentage >= 100) {
+            if (!sessionStorage.getItem(sessionKey100)) {
+                _triggerNotification(
+                    'Budget Exceeded! ⚠️',
+                    `You have spent ${UIModule.formatCurrency(spent)} of your ${UIModule.formatCurrency(budget)} monthly budget.`
+                );
+                sessionStorage.setItem(sessionKey100, 'true');
+            }
+        } 
+        // 80% threshold
+        else if (percentage >= 80) {
+            if (!sessionStorage.getItem(sessionKey80)) {
+                _triggerNotification(
+                    'Budget Warning! 🔔',
+                    `You have spent ${Math.round(percentage)}% (${UIModule.formatCurrency(spent)}) of your monthly budget.`
+                );
+                sessionStorage.setItem(sessionKey80, 'true');
+            }
+        }
+    }
+
+    function _triggerNotification(title, body) {
+        // Show in-app warning notification toast
+        UIModule.showToast(`${title}: ${body}`, 'warning');
+
+        // Show browser HTML5 desktop notification if permission is granted
+        if ('Notification' in window && Notification.permission === 'granted') {
+            try {
+                new Notification(title, {
+                    body: body,
+                    icon: 'assets/icon-192.png'
+                });
+            } catch (e) {
+                console.error('Failed to trigger desktop notification:', e);
+            }
         }
     }
 

@@ -18,23 +18,24 @@ const RecurringModule = (() => {
 
     // ── Initialize ──
 
-    function init() {
+    async function init() {
         _bindForm();
-        _processRecurring();
+        await _processRecurring();
         render();
     }
 
     // ── Process Recurring (auto-generate if due) ──
 
-    function _processRecurring() {
+    async function _processRecurring() {
         const recurring = StorageModule.getRecurring();
         const today = new Date();
         today.setHours(0, 0, 0, 0);
 
         let added = 0;
 
-        recurring.forEach(item => {
-            if (!item.active) return;
+        // Use sequential loop to process database insertions safely
+        for (const item of recurring) {
+            if (!item.active) continue;
 
             const lastProcessed = item.lastProcessed ? new Date(item.lastProcessed) : null;
             let shouldAdd = false;
@@ -52,24 +53,38 @@ const RecurringModule = (() => {
             }
 
             if (shouldAdd) {
-                StorageModule.addTransaction({
-                    name: `${item.name} (Recurring)`,
-                    amount: item.amount,
-                    category: item.category,
-                    date: today.toISOString().split('T')[0],
-                    paymentMethod: item.paymentMethod || 'Bank Transfer',
-                    notes: `Auto-generated recurring transaction`,
-                    type: item.type,
-                });
+                try {
+                    await StorageModule.addTransaction({
+                        name: `${item.name} (Recurring)`,
+                        amount: item.amount,
+                        category: item.category,
+                        date: today.toISOString().split('T')[0],
+                        paymentMethod: item.paymentMethod || 'Bank Transfer',
+                        notes: `Auto-generated recurring transaction`,
+                        type: item.type,
+                    });
 
-                item.lastProcessed = today.toISOString();
-                added++;
+                    item.lastProcessed = today.toISOString();
+                    added++;
+                } catch (err) {
+                    console.error('Failed to auto-process recurring transaction:', err);
+                }
             }
-        });
+        }
 
         if (added > 0) {
-            StorageModule.saveRecurring(recurring);
-            UIModule.showToast(`${added} recurring transaction(s) processed`, 'info');
+            try {
+                await StorageModule.saveRecurring(recurring);
+                UIModule.showToast(`${added} recurring transaction(s) processed`, 'info');
+                
+                // Refresh dashboard to display the newly auto-generated items and check budget alerts!
+                AppModule.updateDashboard();
+                AppModule.renderTransactions();
+                if (typeof ChartsModule !== 'undefined') ChartsModule.updateAll();
+                if (typeof BudgetModule !== 'undefined') BudgetModule.update();
+            } catch (err) {
+                console.error('Failed to sync processed recurring transactions:', err);
+            }
         }
     }
 
@@ -119,9 +134,13 @@ const RecurringModule = (() => {
             btn.addEventListener('click', async () => {
                 const confirmed = await UIModule.confirm('Remove this recurring transaction?', 'Delete Recurring');
                 if (confirmed) {
-                    StorageModule.deleteRecurring(btn.dataset.id);
-                    UIModule.showToast('Recurring transaction removed', 'success');
-                    render();
+                    try {
+                        await StorageModule.deleteRecurring(btn.dataset.id);
+                        UIModule.showToast('Recurring transaction removed', 'success');
+                        render();
+                    } catch (err) {
+                        UIModule.showToast(err.message || 'Failed to remove recurring transaction', 'error');
+                    }
                 }
             });
         });
@@ -133,7 +152,7 @@ const RecurringModule = (() => {
         const form = document.getElementById('recurringForm');
         if (!form) return;
 
-        form.addEventListener('submit', (e) => {
+        form.addEventListener('submit', async (e) => {
             e.preventDefault();
 
             const name = document.getElementById('recName')?.value.trim();
@@ -147,15 +166,31 @@ const RecurringModule = (() => {
                 return;
             }
 
-            StorageModule.addRecurring({
-                name, amount, category, frequency, type,
-                active: true,
-                lastProcessed: null,
-            });
+            const submitBtn = form.querySelector('button[type="submit"]');
+            const originalHTML = submitBtn ? submitBtn.innerHTML : '';
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Adding...';
+            }
 
-            UIModule.showToast('Recurring transaction added!', 'success');
-            form.reset();
-            render();
+            try {
+                await StorageModule.addRecurring({
+                    name, amount, category, frequency, type,
+                    active: true,
+                    lastProcessed: null,
+                });
+
+                UIModule.showToast('Recurring transaction added!', 'success');
+                form.reset();
+                render();
+            } catch (err) {
+                UIModule.showToast(err.message || 'Failed to add recurring transaction', 'error');
+            } finally {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = originalHTML;
+                }
+            }
         });
     }
 
